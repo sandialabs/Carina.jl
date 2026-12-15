@@ -1388,6 +1388,33 @@ function _factorize_direct(K; modified::Bool = false)
     return lu(K)
 end
 
+# Research hook (TET15-P1 referee round 2): with CARINA_DUMP_TANGENT=<dir>,
+# write the free-DOF tangent, the free-DOF map and the displacement at every
+# Cholesky success (overwriting last_pd.bin) and at the first failure
+# (first_indef.bin).
+function _dump_tangent(K, ig, was_lu)
+    dir = get(ENV, "CARINA_DUMP_TANGENT", "")
+    (isempty(dir) || was_lu) && return
+    name = _direct_use_lu[] ? "first_indef.bin" : "last_pd.bin"
+    mkpath(dir)
+    A = SparseArrays.SparseMatrixCSC(K); free = collect(ig.asm.dof.unknown_dofs)
+    U = Array(_displacement(ig))
+    open(joinpath(dir, name), "w") do io     # Int64 sizes, then the arrays
+        write(io, Int64(size(A, 1)), Int64(SparseArrays.nnz(A)), Int64(length(free)), Int64(length(U)))
+        write(io, Int64.(A.colptr), Int64.(A.rowval), Float64.(A.nzval), Int64.(free), Float64.(U))
+    end
+    p = _dump_params[]
+    if p !== nothing    # field, then state_old and state_new: ndims, dims, Float64 data
+        open(joinpath(dir, replace(name, ".bin" => "_state.bin")), "w") do io
+            for a in (Array(p.field.data), Array(p.state_old.data), Array(p.state_new.data))
+                write(io, Int64(ndims(a)), Int64.(collect(size(a))), Float64.(vec(a)))
+            end
+        end
+    end
+    _carina_log(4, :solve, "Tangent written to $(joinpath(dir, name)).")
+end
+const _dump_params = Ref{Any}(nothing)
+
 # A quasi-static Newton iteration whose full tangent fails Cholesky uses
 # instead the tangent without the pressure term of the projected element,
 # reassembled at the same iterate, and the next iteration tries the full
@@ -1419,9 +1446,12 @@ function _linear_solve!(::DirectLinearSolver, ig, p, _ops)
     af = _asm_flags
     t  = @elapsed begin
         if af.compute_factorization
+            was_lu = _direct_use_lu[]
             modified = _modified_tangent_requested(ig, p)
             F = _factorize_direct(K; modified)
             F === nothing && (F = _factorize_modified!(ig, p))
+            _dump_params[] = p
+            _dump_tangent(K, ig, was_lu)
             if af.is_linear
                 _factorization_cache[] = F
                 af.compute_factorization = false
