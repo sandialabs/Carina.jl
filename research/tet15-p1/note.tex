@@ -206,13 +206,21 @@ that measurement. In the perfectly plastic case the assembled tangent of
 TET15-P1 loses positive definiteness at an unconverged Newton iterate. Its
 negative eigenvalue comes from the pressure term of the tangent, evaluated
 at a projected pressure of $316$ times the yield stress against $1.8$ to
-$2.3$ times at the converged states.
+$2.3$ times at the converged states. On the finest level of that case no
+computation of TET15-P1 is recorded as complete.
 \end{abstract}
 
 \keywords{tetrahedral finite element, mixed formulation, Hu--Washizu functional, inf-sup condition, volumetric locking, finite-deformation plasticity}
 
 \section{Problem statement}
 \label{sec:problem}
+
+This note records the state of the study in December 2026. A journal
+manuscript on the element, in preparation, contains later results and
+compares two further elements, the ten-node quadratic tetrahedron and the
+fifteen-node tetrahedron whose volumetric response is evaluated at four
+points (TET15-SR4). The results of the indentation benchmark that were completed
+after 2026-10-20 are taken from its version of 2026-12-18.
 
 Tetrahedra are the only practical choice for meshing complex geometry
 automatically. Their accuracy is insufficient in four regimes: near-incompressible
@@ -4166,9 +4174,7 @@ The Carina runs of case~B at $h = a/8$ use the conjugate-gradient
 iteration with the re-estimated smoother bound, on one NVIDIA A100 GPU
 each. TET15-P1 uses the general form of the projected volumetric term
 (\cref{sec:general}) with the V-cycle built on the tangent with
-$\kappa' = \mu$, and plain \code{TETRA15} the same V-cycle. On
-2026-10-20 at 05:10~UTC they had reached $t = 0.59$ and $t = 0.63$. The
-Carina runs at $h = a/16$ were stopped on 2026-10-17, and Carina results
+$\kappa' = \mu$, and plain \code{TETRA15} the same V-cycle. Both runs reached $t = 1$. The Carina runs at $h = a/16$ were stopped on 2026-10-17, and Carina results
 are reported up to $h = a/8$. Per conjugate-gradient iteration, the
 operator of the general form with $\theta = \log J$ costs $1.9$ times
 that of the default form.
@@ -4230,15 +4236,12 @@ $10^{-4}$~N.
 \begin{table}[tbp]
 \centering
 \caption{Punch indentation, quarter model: full punch force in N at $t = 1$.
-Carina TET15-P1 projects $\log J$; its case~B run at $h = a/8$ is in
-progress ($t = 0.59$ on 2026-10-20 at 05:10~UTC), and the Carina runs at
-$h = a/16$ were stopped before $t = 1$ on 2026-10-17. The Sierra/SM
-TET15-P1 runs of case~B at $h = a/16$ are in progress. Plain
-\code{TETRA15}: Carina (the Sierra/SM runs at $a/8$ ended at a time limit
-at $t \approx 0.08$); the Carina case~B run at $a/8$ is in progress
-($t = 0.63$ on 2026-10-20 at 05:10~UTC); the two
-codes agree to $0.02\%$ at $a/2$ and $a/4$. Entries marked --- are in
-progress or were not computed.}
+Carina TET15-P1 projects $\log J$. The Carina runs at $h = a/16$ were
+stopped before $t = 1$ on 2026-10-17. For Sierra/SM TET15-P1 in case~B at
+$h = a/16$ no computation is recorded that reached $t = 1$
+(\cref{sec:punch}, case~B at $h = a/16$). Plain \code{TETRA15}: Carina; the
+forces of the two codes differ by at most $0.02\%$ at the three levels.
+Entries marked --- did not reach $t = 1$ or were not computed.}
 \label{tab:punchforce}
 \small
 \begin{tabular}{l rrrr rrrr}
@@ -4250,8 +4253,8 @@ element & $a/2$ & $a/4$ & $a/8$ & $a/16$ & $a/2$ & $a/4$ & $a/8$ & $a/16$ \\
 CT10, $\alpha = 0.1$        & 25.775 & 24.954 & 24.310 & 24.058 & 17.373 & 14.645 & 14.076 & 14.576 \\
 CT10, $\alpha = 0$          & 24.450 & 24.202 & 24.034 & 24.010 & 15.380 & 14.025 & 14.094 & 14.051 \\
 Sierra/SM TET15-P1          & 24.442 & 24.160 & 24.056 & 24.007 & 14.666 & 14.116 & 14.044 & ---    \\
-Carina TET15-P1             & 24.434 & 24.155 & 24.052 & ---    & 14.657 & 14.112 & ---    & ---    \\
-plain \code{TETRA15}        & 28.206 & 27.221 & 25.557 & ---    & 19.328 & 18.863 & ---    & ---    \\
+Carina TET15-P1             & 24.434 & 24.155 & 24.052 & ---    & 14.657 & 14.112 & 14.041 & ---    \\
+plain \code{TETRA15}        & 28.206 & 27.221 & 25.557 & ---    & 19.328 & 18.863 & 17.047 & ---    \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -4263,11 +4266,13 @@ $t = 1$, normalized by the largest $|p|$ of the region; mean and 99th
 percentile over the faces of the region, with the 99th percentile in MPa
 (normalized value times the largest $|p|$) and the largest $|p|$ in MPa.
 Carina TET15-P1 agrees with Sierra/SM TET15-P1 to $0.001$ in the mean and
-$0.01$ in the 99th percentile at $h = a/2$ and $a/4$, and in case~A at
-$a/8$. Plain \code{TETRA15}:
-Carina, whose element value is the mean of the fourteen quadrature-point
-values; Sierra/SM writes one value per element and gives a largest $|p|$ of
-$64$ and $146$~MPa at $a/2$ and $a/4$.}
+$0.01$ in the 99th percentile at $h = a/2$ and $a/4$, and in case~A at $a/8$; the values in case~B at $a/8$ are compared in the
+text. Plain \code{TETRA15}: Carina, whose element value is the mean of the
+fourteen quadrature-point values; Sierra/SM writes one value per element and
+gives a largest $|p|$ of $64$ and $146$~MPa at $a/2$ and $a/4$ in case~A. In
+case~B at $a/8$ the statistics of plain \code{TETRA15} are available from
+Sierra/SM only: $0.084$ / $0.605$, with a 99th percentile of $212$~MPa and a
+largest $|p|$ of $351$~MPa.}
 \label{tab:punchjump}
 \small
 \setlength{\tabcolsep}{5pt}
@@ -4314,13 +4319,26 @@ $14.1158$~N (hypoelastic model) in Sierra/SM, differences of $-0.023\%$ and
 $-0.026\%$. With $J - 1$ projected in Carina the difference was $0.25\%$
 and $0.35\%$ at $a/2$, $0.05\%$ at $a/4$ and $0.06\%$ at $a/8$: the measure
 changes the force at second order in the variation of $J$ within an element,
-largest on the coarsest mesh at the punch edge. The plain element agrees
-between the codes to $0.02\%$ at $a/2$ and $a/4$.
+largest on the coarsest mesh at the punch edge. In case~B at $a/8$ the Carina force, $14.041$~N, is $0.03\%$ below that of
+the multiplicative model and $0.02\%$ below that of the hypoelastic model.
+At this level the mean and the 99th percentile of the normalized pressure
+jump in Carina are $16\%$ and $15\%$ below those of Sierra/SM. The largest
+$|p|$, by which they are normalized, is $5.03$~MPa in Carina and $4.11$~MPa
+in Sierra/SM; the 99th percentile in MPa is $0.55$ and $0.53$, a difference
+of $4\%$.
+
+The forces of the plain element in the two codes differ by at most $0.02\%$
+at $a/2$, $a/4$ and $a/8$, but its pressures do not agree. At $a/2$ in
+case~A the largest $|p|$ is $507$~MPa in Carina and $64$~MPa in Sierra/SM,
+and the mean and the 99th percentile of the normalized jump are $0.237$ and
+$1.189$ against $0.332$ and $1.642$. The cause has not been established. At
+$\kappa = 10^{13}$~Pa a difference of $5\times10^{-5}$ in the volumetric
+strain at a point corresponds to $500$~MPa.
 
 \paragraph{Locking.} The plain fifteen-node tetrahedron is stiffer than
 TET15-P1 by $15.4\%$, $12.7\%$ and $6.2\%$ at $h = a/2$, $a/4$ and $a/8$ in
-case~A, and by $32\%$ and $34\%$ at $a/2$ and $a/4$ in case~B; the excess
-falls under refinement. Its pressure carries a mode that does not decay: the
+case~A, and by $32\%$, $34\%$ and $21\%$ in case~B; the excess is smallest on the
+finest level in both cases. Its pressure carries a mode that does not decay: the
 largest $|p|$ of the region rises from $507$ to $1210$~MPa between $a/2$ and
 $a/8$ in Carina, against about $10$~MPa for the projected elements, and the
 99th percentile of its jump, in MPa, grows from $508$ to $635$ between $a/4$
@@ -4410,8 +4428,7 @@ the twenty output times. The difference between $a/8$ and $a/16$ is
 therefore an effect of the mesh, not of the time step. In the CT10 runs
 the equilibrium residual is at most $3\times10^{-5}$ of the force, so the
 difference is not an effect of the nonlinear tolerance either. The force of
-TET15-P1 in case~B changes by $-0.51\%$ from $a/4$ to $a/8$; its value at
-$a/16$ is not yet available.
+TET15-P1 in case~B changes by $-0.51\%$ from $a/4$ to $a/8$; no value at $a/16$ is available.
 
 \paragraph{Loss of positive definiteness of the tangent in case~B.} In
 the case~B run of Carina at $h = a/4$ with the direct solver
@@ -4543,9 +4560,8 @@ pressure within an element (the quadrature-point values of TET15-P1 and the
 sub-tetrahedron values of CT10) is the measurement that would. In
 case~B the tangent of TET15-P1 loses positive definiteness at unconverged
 iterates through the pressure term at large projected pressures; the
-tangents at the converged states are positive definite. Sierra/SM
-TET15-P1 in case~B at $h = a/16$ and Carina TET15-P1 and plain
-\code{TETRA15} in case~B at $h = a/8$ are in progress. The definition of the problem,
+tangents at the converged states are positive definite. Whether TET15-P1 reaches $t = 1$ in case~B at $h = a/16$ has not been
+established. The definition of the problem,
 the drivers, the meshes and the extraction are in
 \code{benchmark/tet15-p1/punch}.
 
@@ -4553,8 +4569,9 @@ the drivers, the meshes and the extraction are in
 a nonlinear conjugate-gradient iteration preconditioned by the full tangent,
 which is applied by a linear solver. With the initial settings every
 case~B run at $h = a/16$ stalled in the nonlinear iteration between
-$t = 0.04$ and $0.14$. Four changes of the solver settings, applied in
-restarts, remove the stalls. The first raises the limit on the nonlinear
+$t = 0.04$ and $0.14$. Four changes of the solver
+settings were applied in restarts. With them the CT10 runs reached $t = 1$;
+for TET15-P1 no such run is recorded. The first raises the limit on the nonlinear
 iterations of a step from $400$ to $1600$, so that slowly converging steps
 are not cut back. The second sets the target iteration count of the
 adaptive step control to the same $1600$, so that a step accepted at the
@@ -4587,11 +4604,22 @@ step was lowered from $200$ to $30$, so that an attempt that does not
 converge is cut back sooner. Two other changes were tested and gave no
 improvement: the reuse of the preconditioner over several linear solves,
 and a variant of the line search. The hypoelastic run was restarted from
-$t = 0.73125$ with these settings. The multiplicative run with the limit
+$t = 0.73125$ with these settings; its outcome is not recorded here. The multiplicative run with the limit
 of $200$ was stopped at $t = 0.444$; a run restarted from
 $t = 0.3564453125$ with an overlap of one layer and the limit of $30$
-replaces it and had reached $t = 0.477$ on 2026-10-20 at 05:10~UTC. Both
-runs are in progress.
+replaced it and had reached $t = 0.477$ on 2026-10-20 at 05:10~UTC.
+
+The manuscript reports two computations of TET15-P1 at this level, neither
+of which reached $t = 1$. In the first, the solver changes were applied in
+restarts. From $t = 0.5728$ on, accepted steps alternated with steps that
+did not converge and were cut back. The computation was stopped at
+$t = 0.573$, where the step size had decreased to $3.7\times10^{-4}$ times
+its maximum and the force was $12.726$~N. The second used the four changes
+from the start and stopped at $t = 0.027$, where the relative residual of
+the nonlinear iteration alternated between $0.137$ and $0.144$ for $272$
+iterations. These computations do not distinguish a property of the element
+from a property of the perfectly plastic problem at the punch edge, where
+the solution is singular.
 
 \paragraph{Modes at converged states.} Whether the element-scale dilatational
 modes of TET15-P1 found in the linearized analysis of \cref{sec:plastic}
@@ -4617,9 +4645,22 @@ lies within $h$ of the punch edge is $0.30$, $0.86$ and $2.52$, and at $a/8$
 the pointwise $J$ ranges from $0.016$ to $3.5$ in one edge element; elements
 above $10^{-2}$ extend to $4h$ from the edge. Beyond a distance $a$ from the
 edge the mean falls from $9.7\times10^{-4}$ to $3.0\times10^{-4}$ and
-$1.0\times10^{-4}$, and the force converges. Whether the edge volume change
-is a property of TET15-P1 or of the singular problem is open: it was not
-measured for the other elements. Scripts, outputs and tables are in
+$1.0\times10^{-4}$, and the force converges.
+The edge volume change is not specific to TET15-P1. The same measure was
+evaluated for the other elements from the nodal displacements of the
+Sierra/SM computations in case~B at $t = 1$, with $\tilde J$ the
+element-wise linear $L^2$ projection of $J$ itself, because $J \le 0$ at a
+few points of some of these computations. Its largest value within $h$ of
+the punch edge at $a/2$, $a/4$ and $a/8$ is $0.32$, $0.86$ and $2.21$ for
+TET15-P1, $0.29$, $0.63$ and $1.45$ for CT10 with $\alpha = 0$, $0.08$,
+$0.29$ and $0.97$ for CT10 with $\alpha = 0.1$, and $0.018$, $0.14$ and
+$1.27$ for the ten-node quadratic tetrahedron. For TET15-SR4 it is $0.58$
+and $1.31$ at $a/2$ and $a/4$. For plain \code{TETRA15}, which constrains
+the volume change at each point where the measure is evaluated and locks, it
+is at most $7.1\times10^{-4}$. The values for CT10 are computed from the
+quadratic interpolation of its ten nodal displacements, which is not its
+kinematics. These measurements do not establish that the singularity of the
+solution causes the volume change. Scripts, outputs and tables are in
 \code{research/tet15-p1/modes}.
 
 \paragraph{Domain decomposition in Sierra/SM.} At $16$ ranks and more the
@@ -4745,17 +4786,15 @@ $14$-point rule and is integrated in both implementations with the
 $125$-point conical rule of degree nine, with condition number $93.6$
 (\cref{tab:massrule}).
 
-\paragraph{Open measurements.} Six remain. A measurement showing whether
+\paragraph{Open measurements.} Seven remain. A measurement showing whether
 the quasi-optimality ratio of TET15-P1 at large $\kappa/\mu$ levels off;
 it grows through $N = 12$ (\cref{sec:kappa}). The finest level of
-the indentation benchmark of \cref{sec:punch}: TET15-P1 in case~B at
-$h = a/16$, which Sierra/SM solves only with changed solver settings, and
-Carina TET15-P1 and plain \code{TETRA15} in case~B at $h = a/8$; these runs
-are in progress. A comparator for the loss of positive definiteness of the
+the indentation benchmark of \cref{sec:punch}: TET15-P1 in case~B at $h = a/16$, for which no computation is recorded that
+reached $t = 1$. A comparator for the loss of positive definiteness of the
 case-B tangent: the tangent of CT10 cannot be extracted from Sierra/SM,
-and a constant-pressure element in Carina has not been computed. The
-source of the force difference of $0.02$ to $0.06\%$ between the two
-implementations of TET15-P1. A
+and a constant-pressure element in Carina has not been computed. The source of the force difference of $0.02$ to $0.06\%$ between the two
+implementations of TET15-P1. The cause of the difference between the
+pressures of plain \code{TETRA15} in the two codes. A
 measurement of the pressure within each element on that
 benchmark, which alone can show the soft modes of constant-pressure elements
 found in the linearized analysis: their dilatation varies within an element
