@@ -96,7 +96,7 @@ function main(dir)
     p = sim.params; asm = sim.integrator.asm
     fspace = FEC.function_space(asm.dof); conns = fspace.elem_conns
     dt = FEC.time_step(p.times)
-    physics = first(values(p.physics)); ref_fe = first(values(fspace.ref_fes))
+    physics = first(values(p.physics)); ref_fe = RFE.TypedReferenceFE(first(fspace.ref_fes))
     physics isa Carina.ProjectedSolidMechanics || error("not a projected element")
     model = physics.constitutive_model
     PD = Val(Carina.projection_degree(physics))

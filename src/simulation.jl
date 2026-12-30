@@ -208,6 +208,9 @@ function create_simulation(dict::Dict{String,Any}, basedir::String="";
             "(mesh: $(join(block_order, ", ")); function space: $(join(fs_order, ", "))). " *
             "Per-block materials would be assigned to the wrong blocks.")
     end
+    physics = NamedTuple{block_syms}(map(values(physics), Tuple(V.ref_fes)) do ph, ref_fe
+        with_quadrature_points(ph, RFE.num_cell_quadrature_points(ref_fe))
+    end)
 
     dbcs = _parse_dirichlet_bcs(dict)
     nbcs, point_source_bcs = _parse_neumann_bcs(dict)

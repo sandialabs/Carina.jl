@@ -7,7 +7,7 @@
 ENV["TM_NOMAIN"] = "1"
 include("tangent_modes.jl")
 using Carina, LinearAlgebra, Tensors, StaticArrays
-const FEC = Carina.FEC; const CM = Carina.CM
+const FEC = Carina.FEC; const CM = Carina.CM; const RFE = Carina.RFE
 const MU = 1.0e9    # shear modulus of the punch material
 
 function read_state(f)
@@ -72,7 +72,7 @@ function main(dir, deckfile, name)
 
     fspace = FEC.function_space(asm.dof); conns = fspace.elem_conns
     dt = FEC.time_step(p.times)
-    physics = first(values(p.physics)); ref_fe = first(values(fspace.ref_fes))
+    physics = first(values(p.physics)); ref_fe = RFE.TypedReferenceFE(first(fspace.ref_fes))
     model = physics.constitutive_model
     PD = Val(Carina.projection_degree(physics))
     ne = conns.nelems[1]; coff = conns.offsets[1]

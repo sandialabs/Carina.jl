@@ -90,7 +90,7 @@ function _element_var_names(asm_cpu, physics::NamedTuple,
 
     fspace = FEC.function_space(asm_cpu.dof)
     nq_max = maximum(RFE.num_cell_quadrature_points(ref_fe)
-                     for ref_fe in values(fspace.ref_fes))
+                     for ref_fe in fspace.ref_fes)
 
     # Component suffixes: lowercase, no parentheses.
     # The QP index _$q prevents ParaView auto-grouping for element vars.
@@ -229,15 +229,11 @@ function _write_recovered_fields!(sim, step)
     n_v  = size(recovery_data.interp, 2)
     stress_v = need_stress ? zeros(Float64, 6, n_v) : nothing
     iv_v     = NS > 0     ? zeros(Float64, NS, n_v) : nothing
-    bases = [_vertex_basis(ref_fe) for ref_fe in values(fspace.ref_fes)]
+    bases = [_vertex_basis(ref_fe) for ref_fe in fspace.ref_fes]
 
     # `params_cpu.properties` is a flat `PropertyField`, not a per-block
-    # NamedTuple, so it cannot be zipped alongside the others: `values` on it
-    # hits Base's generic `values(itr) = itr` fallback and would silently
-    # iterate individual Float64s.  Index it by block instead.
-    for (b, (block_physics, ref_fe)) in enumerate(zip(
-        values(params_cpu.physics), values(fspace.ref_fes),
-    ))
+    # NamedTuple: index it by block.
+    FEC.foreach_block(fspace, params_cpu) do block_physics, ref_fe, b
         nelem   = FEC.num_elements(conns, b)
         coffset = FEC.block_offset(conns, b)
         vb = bases[b]
@@ -471,7 +467,7 @@ function _write_element_fields!(pp, p_cpu, field_cpu, state_old_cpu, state_new_c
         nelem = FEC.num_elements(fspace, b)
         push!(q_outputs, StructArray{QuadratureFieldOutput}(undef, nquad, nelem))
     end
-    q_outputs = NamedTuple{keys(fspace.ref_fes)}(q_outputs)
+    q_outputs = NamedTuple{_block_symbols(fspace)}(q_outputs)
 
     # Extract unknown DOFs from the full field for the assembly call
     # (non-condensed mode expects n_free-sized unknown vector).
@@ -487,9 +483,7 @@ function _write_element_fields!(pp, p_cpu, field_cpu, state_old_cpu, state_new_c
     ten_comps = ("xx", "yx", "zx", "xy", "yy", "zy", "xz", "yz", "zz")
     exo = pp.field_output_db
 
-    for (b, (block_name, vals)) in enumerate(zip(keys(fspace.ref_fes), values(q_outputs)))
-        block_str = String(block_name)
-
+    for (b, (block_str, vals)) in enumerate(zip(FEC.block_names(fspace), values(q_outputs)))
         if output_spec.stress
             for (n, c) in enumerate(sym_comps)
                 for q in axes(vals.stress, 1)
@@ -511,8 +505,8 @@ function _write_element_fields!(pp, p_cpu, field_cpu, state_old_cpu, state_new_c
         if output_spec.internal_variables
             state_new_b = FEC.block_view(state_new_cpu, b)
             nquad = size(state_new_b, 2)
-            # Index by POSITION, not by name.  `block_name` comes from
-            # `fspace.ref_fes`, which keeps the Exodus block names, but
+            # Index by POSITION, not by name.  `block_str` comes from
+            # `FEC.block_names`, which keeps the Exodus block names, but
             # `create_parameters` re-keys physics and properties positionally as
             # `region_1..N` whenever it is handed a bare `AbstractPhysics` --
             # which is always, since Carina applies one material to the whole

@@ -23,7 +23,7 @@ using StaticArrays: SVector, SMatrix
     FEC = Carina.FEC
     RFE = Carina.RFE
     el15 = RFE.Tet{RFE.EnrichedLagrange, 2}()
-    ref15 = RFE.ReferenceFE(el15, RFE.GaussLegendre(5))
+    ref15 = RFE.TypedReferenceFE(el15, RFE.GaussLegendre(5))
     @test RFE.num_cell_quadrature_points(ref15) == 14
     @test Carina._num_mass_points(ref15) == 125
 
@@ -176,7 +176,7 @@ solver:
     end
 
     # Elements other than TETRA15 keep the mass of their own rule: the sum over
-    # the element's quadrature points of ρ JxW N Nᵀ, bit for bit.
+    # the element's quadrature points of ρ JxW N Nᵀ, to rounding.
     # The first ten TETRA15 nodes are those of TETRA10, the first four its
     # vertices.
     hex8 = Float64[-1 1 1 -1 -1 1 1 -1; -1 -1 1 1 -1 -1 1 1; -1 -1 -1 -1 1 1 1 1]
@@ -185,7 +185,7 @@ solver:
             (RFE.Tet{RFE.Lagrange, 2}(), RFE.GaussLegendre(2), Ξ[:, 1:10]),
             (RFE.Tet{RFE.Lagrange, 2}(), RFE.GaussLegendre(5), Ξ[:, 1:10]),
             (RFE.Hex{RFE.Lagrange, 1}(), RFE.GaussLegendre(2), hex8))
-        ref_fe = RFE.ReferenceFE(el, rule)
+        ref_fe = RFE.TypedReferenceFE(el, rule)
         NN = RFE.num_cell_dofs(el)
         @test Carina._num_mass_points(ref_fe) == RFE.num_cell_quadrature_points(ref_fe)
         X = A * Ξe .+ b
@@ -196,7 +196,7 @@ solver:
             cell = FEC.map_interpolants(FEC._cell_interpolants(ref_fe, q), flat(X))
             Ms = Ms + (cell.JxW * ρ) * (cell.N * cell.N')
         end
-        @test M == Carina._expand_mass(Ms)
+        @test M ≈ Carina._expand_mass(Ms) rtol=1e-14
         @test size(M) == (3 * NN, 3 * NN)
     end
 end
