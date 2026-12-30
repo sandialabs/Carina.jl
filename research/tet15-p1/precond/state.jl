@@ -67,7 +67,7 @@ FEC._update_for_assembly!(p, asm.dof, Uu)
 fspace  = FEC.function_space(dof)
 conns   = fspace.elem_conns
 physics = values(p.physics)[1]
-ref_fe  = fspace.ref_fes[1]
+ref_fe  = RFE.TypedReferenceFE(fspace.ref_fes[1])
 nel     = conns.nelems[1]
 coff    = conns.offsets[1]
 nnpe    = RFE.num_cell_dofs(ref_fe)

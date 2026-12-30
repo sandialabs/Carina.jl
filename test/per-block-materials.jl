@@ -78,7 +78,7 @@
             sim = Carina.create_simulation(dict, dir)
 
             fspace      = Carina.FEC.function_space(sim.integrator.asm.dof)
-            block_order = String.(collect(keys(fspace.ref_fes)))
+            block_order = Carina.FEC.block_names(fspace)
 
             # The invariant FEC relies on: entry k belongs to block k.
             @test String.(collect(keys(sim.params.physics)))    == block_order

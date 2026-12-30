@@ -10,7 +10,7 @@
 #
 #     block_physics = p_cpu.physics[block_name]
 #
-# `block_name` comes from `fspace.ref_fes`, which keeps the Exodus block names.
+# `block_name` comes from `FEC.block_names`, which keeps the Exodus block names.
 # But `FEC.create_parameters` used to re-key physics and properties POSITIONALLY
 # as `region_1..N` whenever it was handed a bare `AbstractPhysics` -- which was
 # always, because Carina applied a single material to the whole mesh.  The two
@@ -75,7 +75,7 @@
             sim = Carina.create_simulation(dict, dir)
 
             fspace      = Carina.FEC.function_space(sim.integrator.asm.dof)
-            block_names = collect(keys(fspace.ref_fes))
+            block_names = Symbol.(Carina.FEC.block_names(fspace))
             phys_keys   = collect(keys(sim.params.physics))
 
             @test length(block_names) == length(phys_keys)

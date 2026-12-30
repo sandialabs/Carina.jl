@@ -25,7 +25,7 @@ end
 
 function mismatch(p, asm)
     fspace = FEC.function_space(asm.dof); conns = fspace.elem_conns
-    physics = first(values(p.physics)); ref_fe = first(values(fspace.ref_fes))
+    physics = first(values(p.physics)); ref_fe = RFE.TypedReferenceFE(first(fspace.ref_fes))
     PD = Val(Carina.projection_degree(physics))
     ne = FEC.num_elements(conns, 1); coff = FEC.block_offset(conns, 1); nq = RFE.num_cell_quadrature_points(ref_fe)
     mis = zeros(ne); jm1 = zeros(ne); cen = zeros(3, ne); jmin = fill(Inf, ne); jmax = fill(-Inf, ne)

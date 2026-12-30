@@ -60,7 +60,7 @@ function _build_inverse_adjacency(asm_cpu)
     n_nodes = size(asm_cpu.stiffness_action_storage, 2)
 
     blocks = _InverseAdjacency{Vector{Int32}}[]
-    for (b, ref_fe) in enumerate(values(fspace.ref_fes))
+    for (b, ref_fe) in enumerate(fspace.ref_fes)
         nelems  = FEC.num_elements(conns_all, b)
         coffset = FEC.block_offset(conns_all, b)
         nnpe    = RFE.num_cell_dofs(ref_fe)
@@ -119,7 +119,7 @@ function _two_phase_device_ws(storage, fspace, backend)
         "built; _init_assembly_cache! must run first")
     conns_all = fspace.elem_conns
     upload(v) = (d = KA.allocate(backend, eltype(v), length(v)); copyto!(d, v); d)
-    ws = map(enumerate(values(fspace.ref_fes))) do (b, ref_fe)
+    ws = map(enumerate(fspace.ref_fes)) do (b, ref_fe)
         adj = _InverseAdjacency(upload(host[b].offsets), upload(host[b].pairs))
         nelems  = FEC.num_elements(conns_all, b)
         nq      = RFE.num_cell_quadrature_points(ref_fe)

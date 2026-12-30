@@ -167,10 +167,11 @@ otherwise.
 
 The kernels are assembled by element (`FiniteElementContainers.assembly_granularity`
 is `ByElement()`), since the projection couples the quadrature points of an
-element.
+element.  `NQ` is the number of quadrature points of the element, or 0 if it is
+only known at run time, see `with_quadrature_points`.
 """
 struct ProjectedSolidMechanics{Model <: CM.AbstractConstitutiveModel, NP, NS, PD,
-                               Form <: VolumetricForm} <: FEC.AbstractPhysics{3, NP, NS}
+                               Form <: VolumetricForm, NQ} <: FEC.AbstractPhysics{3, NP, NS}
     constitutive_model::Model
 end
 
@@ -200,8 +201,28 @@ function ProjectedSolidMechanics(cm::CM.AbstractConstitutiveModel, degree::Int;
     F = split ? SplitForm : GeneralForm
     NP = CM.num_properties(cm)
     NS = CM.num_state_variables(cm)
-    return ProjectedSolidMechanics{typeof(cm), NP, NS, degree, F}(cm)
+    return ProjectedSolidMechanics{typeof(cm), NP, NS, degree, F, 0}(cm)
 end
+
+"""
+    with_quadrature_points(physics, nq)
+
+The same physics for elements with `nq` quadrature points.  The kernels keep
+one value per quadrature point in tuples, whose length has to be known to the
+compiler in device code; without it they only run on the CPU, and slowly.
+Other physics are returned unchanged.
+"""
+with_quadrature_points(physics::FEC.AbstractPhysics, ::Int) = physics
+function with_quadrature_points(
+    physics::ProjectedSolidMechanics{Model, NP, NS, PD, F}, nq::Int,
+) where {Model, NP, NS, PD, F}
+    return ProjectedSolidMechanics{Model, NP, NS, PD, F, nq}(physics.constitutive_model)
+end
+
+@inline _num_quadrature_points(::ProjectedSolidMechanics{<:Any, <:Any, <:Any, <:Any, <:Any, NQ},
+                               ref_fe) where {NQ} = NQ
+@inline _num_quadrature_points(::ProjectedSolidMechanics{<:Any, <:Any, <:Any, <:Any, <:Any, 0},
+                               ref_fe) = RFE.num_cell_quadrature_points(ref_fe)
 
 FEC.assembly_granularity(::ProjectedSolidMechanics) = FEC.ByElement()
 
@@ -300,7 +321,7 @@ end
     M  = zero(SMatrix{NC, NC, T})
     b  = zero(SVector{NC, Tu})
     everted = false
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         interps = FEC._cell_interpolants(ref_fe, q)
         cell = FEC.map_interpolants(interps, x_el)
         J = det(_gradient_at(physics, cell, u_el) + one(Tensor{2, 3, Tu, 9}))
@@ -324,7 +345,7 @@ end
     M  = zero(SMatrix{NC, NC, T})
     b  = zero(SVector{NC, T})
     bv = zero(SVector{NC, T})
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         interps = FEC._cell_interpolants(ref_fe, q)
         cell = FEC.map_interpolants(interps, x_el)
         vol = _volumetric(model, _gradient_at(physics, cell, u_el))
@@ -382,7 +403,7 @@ end
     θ̄, _, everted = _project(physics, ref_fe, x_el, u_el)
     everted && return T(NaN) * R
     κ = CM.bulk_modulus(model, props_el)
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         interps = FEC._cell_interpolants(ref_fe, q)
         cell = FEC.map_interpolants(interps, x_el)
         ∇u = _gradient_at(physics, cell, u_el)
@@ -403,7 +424,7 @@ end
     model = physics.constitutive_model
     PD = Val(projection_degree(physics))
     T  = eltype(x_el)
-    NQ = RFE.num_cell_quadrature_points(ref_fe)
+    NQ = _num_quadrature_points(physics, ref_fe)
     θ̄, _, everted = _project(physics, ref_fe, x_el, u_el)
     κ = CM.bulk_modulus(model, props_el)
     return ntuple(Val(NQ)) do q
@@ -447,7 +468,7 @@ end
     κ = CM.bulk_modulus(model, props_el)
     K = zero(SMatrix{NDOF, NDOF, T})
     D = zero(SMatrix{NDOF, NC, T})
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         interps = FEC._cell_interpolants(ref_fe, q)
         cell = FEC.map_interpolants(interps, x_el)
         ∇u = _gradient_at(physics, cell, u_el)
@@ -476,7 +497,7 @@ end
     θ̄, dθ̄, _ = _project(physics, ref_fe, x_el, u_el, v_el)
     κ = CM.bulk_modulus(model, props_el)
     Kv = zero(SVector{NDOF, T})
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         interps = FEC._cell_interpolants(ref_fe, q)
         cell = FEC.map_interpolants(interps, x_el)
         ∇u = _gradient_at(physics, cell, u_el)
@@ -527,7 +548,7 @@ _fp32_action_is_effective(::ProjectedSolidMechanics, props_el) = false
     κ = CM.bulk_modulus(model, props_el)
     d = zero(SVector{NDOF, T})
     D = zero(SMatrix{NDOF, NC, T})
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         interps = FEC._cell_interpolants(ref_fe, q)
         cell = FEC.map_interpolants(interps, x_el)
         ∇u = _gradient_at(physics, cell, u_el)
@@ -654,7 +675,7 @@ end
 # the element type of `u_el`, so that it runs on dual numbers.
 @inline function _general_passes(physics::_GeneralProjected, ref_fe, x_el, dt, u_el, states,
                                  props_el, ::Val{scratch}) where {scratch}
-    NQ = RFE.num_cell_quadrature_points(ref_fe)
+    NQ = _num_quadrature_points(physics, ref_fe)
     # Pass 1: θ̄ = P_h θ(J).
     θ̄, Minv, everted = _project(physics, ref_fe, x_el, u_el)
     # Pass 2: the material at F̃ and b̄ = Σ_q JxW_q χ_q p̃_q / θ'(J̃_q).  Where
@@ -678,7 +699,7 @@ end
 # pass, one per quadrature point, and whether the element is everted.
 @inline function _general_stresses(physics::_GeneralProjected, ref_fe, x_el, dt, u_el, states,
                                    props_el, ::Val{scratch}) where {scratch}
-    NQ = RFE.num_cell_quadrature_points(ref_fe)
+    NQ = _num_quadrature_points(physics, ref_fe)
     pts, p̄, everted, u_safe = _general_passes(physics, ref_fe, x_el, dt, u_el, states,
                                                props_el, Val(scratch))
     # Pass 3: P_q = s P̃ − p̃ J̃ F⁻ᵀ + p̄_q θ'(J) J F⁻ᵀ.
@@ -699,7 +720,7 @@ end
     NDOF = 3 * RFE.num_cell_dofs(ref_fe)
     Ps, everted = _general_stresses(physics, ref_fe, x_el, dt, u_el, states, props_el, Val(false))
     R = zero(SVector{NDOF, Tu})
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         cell = FEC.map_interpolants(FEC._cell_interpolants(ref_fe, q), x_el)
         R = R + _scatter_qp(cell.∇N_X, Ps[q], convert(Tu, cell.JxW))
     end
@@ -719,7 +740,7 @@ end
 )
     model = physics.constitutive_model
     PD = Val(projection_degree(physics))
-    NQ = RFE.num_cell_quadrature_points(ref_fe)
+    NQ = _num_quadrature_points(physics, ref_fe)
     θ̄, _, everted = _project(physics, ref_fe, x_el, u_el)
     u_safe = everted ? zero(u_el) : u_el
     θ̄_safe = everted ? zero(θ̄) : θ̄
@@ -890,7 +911,7 @@ end
     NC = _num_projection_functions(PD)
     T  = eltype(u_el)
     NDOF = length(u_el)
-    NQ = RFE.num_cell_quadrature_points(ref_fe)
+    NQ = _num_quadrature_points(physics, ref_fe)
     θ̄, Minv, everted = _project(physics, ref_fe, x_el, u_el)
     u_safe = everted ? zero(u_el) : u_el
     θ̄_safe = everted ? zero(θ̄) : θ̄
@@ -933,7 +954,7 @@ end
     Y_E = zero(SMatrix{NDOF, NC, T})
     Z_p = zero(SMatrix{NDOF, NC, T})
     Racc = zero(SMatrix{NC, NC, T})
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         cell, F, J̃, s, χ = _general_point_kinematics(physics, ref_fe, x_el, u_safe, θ̄, q)
         P̃, A_v, F̃ = _general_point_material(physics, props_el, states, q, dt, F, s)
         p̃ = (P̃ ⊡ F̃) / (3 * J̃)
@@ -970,7 +991,7 @@ end
     DM = D * Minv
     d = zero(SVector{NDOF, T})
     Racc = zero(SMatrix{NC, NC, T})
-    for q in 1:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 1:_num_quadrature_points(physics, ref_fe)
         cell, F, J̃, s, χ = _general_point_kinematics(physics, ref_fe, x_el, u_safe, θ̄, q)
         P̃, A_v, F̃ = _general_point_material(physics, props_el, states, q, dt, F, s)
         p̃ = (P̃ ⊡ F̃) / (3 * J̃)
@@ -1032,7 +1053,7 @@ function quadrature_field_output(
     physics::_GeneralProjected, ref_fe, x_el, t, dt, u_el, u_el_old,
     states::FEC.ElementState, props_el,
 )
-    NQ = RFE.num_cell_quadrature_points(ref_fe)
+    NQ = _num_quadrature_points(physics, ref_fe)
     Ps, _ = _general_stresses(physics, ref_fe, x_el, dt, u_el, states, props_el, Val(true))
     return ntuple(Val(NQ)) do q
         cell = FEC.map_interpolants(FEC._cell_interpolants(ref_fe, q), x_el)
@@ -1056,7 +1077,7 @@ end
     state_old_q, state_new_q = FEC.state_variables(states, 1)
     acc = kernel(inner, FEC._cell_interpolants(ref_fe, 1), x_el, t, dt, u_el, u_el_old,
                  state_old_q, state_new_q, props_el)
-    for q in 2:RFE.num_cell_quadrature_points(ref_fe)
+    for q in 2:_num_quadrature_points(physics, ref_fe)
         state_old_q, state_new_q = FEC.state_variables(states, q)
         acc = acc + kernel(inner, FEC._cell_interpolants(ref_fe, q), x_el, t, dt, u_el, u_el_old,
                            state_old_q, state_new_q, props_el)
@@ -1081,16 +1102,20 @@ end
 # an integrand of degree 4, which the element's rule already integrates
 # exactly, and stays on that rule.  The mass, its action and its diagonal all
 # use the same rule, so that the matrix-free and the assembled operators agree.
-# (The interpolants are set up directly: a ReferenceFE of the tetrahedron
+# (The shape functions are evaluated directly: a ReferenceFE of the tetrahedron
 # also builds a surface rule from the cell degree, and the triangle rules stop
-# at degree 6.)
+# at degree 6.  The table is made of StaticArrays so that device code can use it.)
 const _TET15_MASS_RULE = let
-    interps = RFE._setup_cell_interpolants(RFE.Tet{RFE.EnrichedLagrange, 2}(),
-                                           RFE.GaussLegendre(9), RFE.StaticH1OrL2Interpolants)
-    SVector{length(interps), eltype(interps)}(interps)
+    el = RFE.Tet{RFE.EnrichedLagrange, 2}()
+    ξs, ws = RFE.cell_quadrature_points_and_weights(el, RFE.GaussLegendre(9))
+    points = map(eachcol(ξs), ws) do ξ, w
+        (w = w, N = SVector{15, Float64}(RFE.shape_function_value(el, ξ)),
+         ∇N_ξ = SMatrix{15, 3, Float64, 45}(RFE.shape_function_gradient(el, ξ)))
+    end
+    SVector{length(points), eltype(points)}(points)
 end
 
-const _Tet15ReferenceFE = RFE.ReferenceFE{<:RFE.Tet{RFE.EnrichedLagrange, 2}}
+const _Tet15ReferenceFE = RFE.TypedReferenceFE{<:RFE.Tet{RFE.EnrichedLagrange, 2}}
 
 @inline _num_mass_points(ref_fe) = RFE.num_cell_quadrature_points(ref_fe)
 @inline _num_mass_points(::_Tet15ReferenceFE) = length(_TET15_MASS_RULE)
@@ -1103,9 +1128,9 @@ const _Tet15ReferenceFE = RFE.ReferenceFE{<:RFE.Tet{RFE.EnrichedLagrange, 2}}
 end
 
 @inline function _mass_point(::_Tet15ReferenceFE, x_el, q)
-    interps = @inbounds _TET15_MASS_RULE[q]
-    X = FEC.reshape_element_level_coordinates(interps, x_el)
-    return interps.N, det(X * interps.∇N_ξ) * interps.w
+    point = @inbounds _TET15_MASS_RULE[q]
+    X = SMatrix{3, 15, eltype(x_el), 45}(x_el)
+    return point.N, det(X * point.∇N_ξ) * point.w
 end
 
 # The consistent mass: the scalar matrix ρ N Nᵀ summed over the points of the
@@ -1145,10 +1170,6 @@ end
 # The action on TETRA15.  At each of the 125 points of the mass rule the
 # 3 × 15 matrix of the result receives the rank-one update JxW (V N) Nᵀ, where
 # V is the 3 × 15 matrix of v_el: 90 multiply-adds per point.
-# `_mass_qp_action` rebuilds a 45-entry vector with `setindex` 45 times per
-# point.  On the 49-element cube-tet15 mesh on one CPU core, the loop over
-# `_mass_qp_action` took 24.8 μs per element on the 125-point rule, against
-# 3.5 μs on the 14-point rule; this form takes 5.3 μs.
 @inline function _mass_action_element(::ProjectedSolidMechanics, ref_fe::_Tet15ReferenceFE,
                                       x_el, v_el::SVector{45}, props_el)
     V = SMatrix{3, 15}(v_el)
@@ -1183,7 +1204,7 @@ function element_char_length(
     state_old_q, state_new_q = FEC.state_variables(states, 1)
     h = element_char_length(_inner(physics), FEC._cell_interpolants(ref_fe, 1), x_el, t, dt,
                             u_el, u_el_old, state_old_q, state_new_q, props_el)
-    return ntuple(_ -> h, Val(RFE.num_cell_quadrature_points(ref_fe)))
+    return ntuple(_ -> h, Val(_num_quadrature_points(physics, ref_fe)))
 end
 
 # Output: the deformation gradient and the Cauchy stress σ = J⁻¹ P Fᵀ with the
@@ -1194,7 +1215,7 @@ function quadrature_field_output(
 )
     model = physics.constitutive_model
     PD = Val(projection_degree(physics))
-    NQ = RFE.num_cell_quadrature_points(ref_fe)
+    NQ = _num_quadrature_points(physics, ref_fe)
     θ̄, _, _ = _project(physics, ref_fe, x_el, u_el)
     κ = CM.bulk_modulus(model, props_el)
     return ntuple(Val(NQ)) do q

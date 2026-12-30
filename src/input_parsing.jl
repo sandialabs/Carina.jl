@@ -933,14 +933,14 @@ function _compute_lumped_mass(asm_cpu, p_cpu, ΔUu_template)
     return _to_device(m_cpu, ΔUu_template)
 end
 
-# Reference element per block, named from the type parameter of its ReferenceFE
+# Reference element per block, named from the type of the element
 # so the message says `Tet{Lagrange, 2}` rather than an Exodus string.  The
 # polynomial degree is the part that matters here, and it is the part the
 # Exodus name does not always carry.
 function _lumped_mass_element_types(asm_cpu)
     try
         ref_fes = FEC.function_space(asm_cpu.dof).ref_fes
-        names = unique(string(typeof(r.element)) for r in values(ref_fes))
+        names = unique(string(typeof(r.element)) for r in ref_fes)
         return join(sort(names), ", ")
     catch
         return "unknown"
@@ -987,7 +987,7 @@ function _recovery_vertex_structure(asm_cpu, p_cpu)
     conns   = fspace.elem_conns
     bases   = [_vertex_basis(ref_fe) for ref_fe in fspace.ref_fes]
     is_vertex = falses(n_nodes)
-    for (b, ref_fe) in enumerate(fspace.ref_fes)
+    FEC.foreach_block(fspace) do ref_fe, b
         nelem = FEC.num_elements(conns, b)
         coffset = FEC.block_offset(conns, b)
         nv = bases[b].nv
@@ -1011,9 +1011,9 @@ function _recovery_vertex_structure(asm_cpu, p_cpu)
     # coordinates of the node and of the four vertices (for an edge node on a
     # curved boundary, those of the straight tetrahedron through the vertices).
     done = copy(is_vertex)
-    for (b, ref_fe) in enumerate(fspace.ref_fes)
+    FEC.foreach_block(fspace) do ref_fe, b
         vb = bases[b]
-        vb.own && continue
+        vb.own && return nothing
         nnpe = RFE.num_cell_dofs(ref_fe); nv = vb.nv
         nelem = FEC.num_elements(conns, b)
         coffset = FEC.block_offset(conns, b)
@@ -1055,7 +1055,7 @@ function _build_recovery_data(recovery::Symbol, asm_cpu, p_cpu)
         # Row sums of the vertex P1 mass without density: the volume
         # tributary to each vertex, Σ_e Σ_q λ_i(ξ_q) w_q |J|, positive.
         vol = zeros(Float64, n_v)
-        for (b, ref_fe) in enumerate(fspace.ref_fes)
+        FEC.foreach_block(fspace) do ref_fe, b
             vb = bases[b]
             nelem = FEC.num_elements(conns, b)
             coffset = FEC.block_offset(conns, b)
@@ -1080,7 +1080,7 @@ function _build_recovery_data(recovery::Symbol, asm_cpu, p_cpu)
         # Cholesky factor; the projection solves M q = b with b assembled in
         # io.jl.
         rows = Int[]; cols = Int[]; vals = Float64[]
-        for (b, ref_fe) in enumerate(fspace.ref_fes)
+        FEC.foreach_block(fspace) do ref_fe, b
             vb = bases[b]
             nelem = FEC.num_elements(conns, b)
             coffset = FEC.block_offset(conns, b)
@@ -1118,13 +1118,15 @@ end
 # integrator allocates the storage once and passes it to every recomputation.
 function _stable_dt_storage(asm_cpu, U)
     fspace = FEC.function_space(asm_cpu.dof)
-    storage = map(keys(fspace.ref_fes)) do b
-        nquad = RFE.num_cell_quadrature_points(getfield(fspace.ref_fes, b))
-        nelem = FEC.num_elements(fspace, findfirst(==(b), keys(fspace.ref_fes)))
+    storage = map(eachindex(fspace.ref_fes)) do b
+        nquad = RFE.num_cell_quadrature_points(fspace.ref_fes[b])
+        nelem = FEC.num_elements(fspace, b)
         fill!(similar(U, Float64, nquad, nelem), 0.0)
     end
-    return NamedTuple{keys(fspace.ref_fes)}(storage)
+    return NamedTuple{_block_symbols(fspace)}(storage)
 end
+
+_block_symbols(fspace) = Tuple(Symbol.(FEC.block_names(fspace)))
 
 # One dilatational wave speed per block, from the parameters on the host.
 # Properties live in one flat `PropertyField`; index it by block rather than

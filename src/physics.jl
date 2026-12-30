@@ -748,14 +748,8 @@ end
     s1 = sum(N[m] * v_el[3 * (m - 1) + 1] for m in 1:N_nodes)
     s2 = sum(N[m] * v_el[3 * (m - 1) + 2] for m in 1:N_nodes)
     s3 = sum(N[m] * v_el[3 * (m - 1) + 3] for m in 1:N_nodes)
-    tup = zeros(SVector{3 * N_nodes, eltype(v_el)})
-    for n in 1:N_nodes
-        k = 3 * (n - 1)
-        tup = setindex(tup, N[n] * s1, k + 1)
-        tup = setindex(tup, N[n] * s2, k + 2)
-        tup = setindex(tup, N[n] * s3, k + 3)
-    end
-    return JxW * ρ * tup
+    Mv = SVector{3, typeof(s1)}(s1, s2, s3) * N'
+    return JxW * ρ * SVector{3 * N_nodes, eltype(Mv)}(Tuple(Mv))
 end
 
 # --------------------------------------------------------------------------- #
